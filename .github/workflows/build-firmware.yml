@@ -1,0 +1,316 @@
+name: Build ZWRT Firmware
+
+# 每 24 小时（北京时间每天 09:07）自动编译；GitHub schedule 按 UTC，故写 01:07
+# 分钟用 7 而非 0：避开整点拥堵，降低被丢弃概率
+on:
+  schedule:
+    - cron: '7 1 * * *'
+  workflow_dispatch:
+    inputs:
+      upstream_ref:
+        description: 'fxfall/ZWRT 的 ref（分支/标签/commit），默认 next'
+        required: false
+        default: 'next'
+      release:
+        description: '是否发布到 Releases'
+        type: boolean
+        required: false
+        default: true
+      check_only:
+        description: '只校验配置不编译（约 10 分钟）'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: zwrt-build
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+      stamp: ${{ steps.matrix.outputs.stamp }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 从 targets.conf 生成机型矩阵 + 时间戳
+        id: matrix
+        run: |
+          set -euo pipefail
+          # 北京时间时间戳 yymmdd-HHMM
+          STAMP=$(TZ=Asia/Shanghai date +%y%m%d-%H%M)
+          echo "stamp=$STAMP" >> "$GITHUB_OUTPUT"
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          rows = []
+          with open('targets.conf', encoding='utf-8') as f:
+              for line in f:
+                  line = line.strip()
+                  if not line or line.startswith('#'):
+                      continue
+                  parts = [p.strip() for p in line.split('|')]
+                  rows.append({
+                      'device': parts[0],
+                      'label': parts[1],
+                      'soc': parts[2],
+                      'prefix': parts[3],
+                  })
+          if not rows:
+              raise SystemExit('::error::targets.conf 未定义任何机型')
+          print('matrix=' + json.dumps({'include': rows}, ensure_ascii=False))
+          print(f'::notice::机型矩阵共 {len(rows)} 台: ' + ', '.join(r['device'] for r in rows))
+          PY
+
+  build:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix: ${{ fromJson(needs.prepare.outputs.matrix) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      DEVICE: ${{ matrix.device }}
+      LABEL: ${{ matrix.label }}
+      PREFIX: ${{ matrix.prefix }}
+      STAMP: ${{ needs.prepare.outputs.stamp }}
+      UPSTREAM_REF: ${{ inputs.upstream_ref || 'next' }}
+      DO_RELEASE: ${{ inputs.release || true }}
+      CHECK_ONLY: ${{ inputs.check_only || false }}
+
+    steps:
+      - name: 检出本配置仓库
+        uses: actions/checkout@v4
+        with:
+          path: cfg
+
+      - name: 实时拉取 fxfall/ZWRT 源码
+        run: |
+          set -euo pipefail
+          echo "拉取 fxfall/ZWRT @ ${UPSTREAM_REF}"
+          git clone --depth 1 --branch "${UPSTREAM_REF}" \
+            https://github.com/fxfall/ZWRT.git zwrt || {
+              echo "::error::clone 失败（ref=${UPSTREAM_REF}），回退到默认分支"
+              rm -rf zwrt
+              git clone --depth 1 https://github.com/fxfall/ZWRT.git zwrt
+            }
+          cd zwrt
+          echo "UPSTREAM_SHA=$(git rev-parse HEAD)" | tee -a "$GITHUB_ENV"
+          echo "UPSTREAM_REF_USED=$(git rev-parse --abbrev-ref HEAD)" | tee -a "$GITHUB_ENV"
+
+      - name: 释放磁盘空间
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL \
+                      /usr/local/lib/android /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" || true
+          sudo apt-get clean
+          df -h /
+
+      - name: 安装编译依赖
+        run: |
+          sudo apt update -y
+          sudo apt install -y ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential \
+            bzip2 ccache clang cmake cpio curl device-tree-compiler ecj fastjar flex gawk gettext gcc-multilib \
+            g++-multilib git gnutls-dev gperf haveged help2man intltool lib32gcc-s1 libc6-dev-i386 libelf-dev \
+            libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev libpython3-dev \
+            libreadline-dev libssl-dev libtool libyaml-dev libz-dev lld llvm lrzsz mkisofs msmtp nano \
+            ninja-build p7zip p7zip-full patch pkgconf python3 python3-pip python3-ply python3-docutils \
+            python3-pyelftools qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo uglifyjs \
+            upx-ucl unzip vim wget xmlto xxd zlib1g-dev zstd
+
+      - name: 拉取外部插件包（PassWall2 / 依赖 / MaoFan 主题）
+        run: |
+          set -euo pipefail
+          cd zwrt
+          mkdir -p package/extra
+          # packages.extra.conf 格式: 标识|URL|ref|目标路径|仓库内包目录
+          while IFS='|' read -r name url ref dest subdir; do
+            [ -z "${name:-}" ] && continue
+            case "$name" in \#*) continue;; esac
+            echo "::group::拉取外部包 ${name} @ ${ref}"
+            rm -rf "/tmp/ext-${name}"
+            git clone --depth 1 --branch "${ref}" "$url" "/tmp/ext-${name}" || {
+              echo "::error::外部包 ${name} clone 失败（ref=${ref}）"; exit 1;
+            }
+            mkdir -p "$dest"
+            if [ "$subdir" = "." ]; then
+              SRC="/tmp/ext-${name}"
+            else
+              SRC="/tmp/ext-${name}/${subdir}"
+            fi
+            # 复制仓库内每个含 Makefile 的包目录
+            found=0
+            for d in "$SRC"/*/; do
+              [ -f "${d}Makefile" ] || continue
+              cp -a "$d" "$dest/"
+              found=$((found+1))
+            done
+            [ "$found" -gt 0 ] || { echo "::error::${name} 未找到任何包目录"; exit 1; }
+            echo "已复制 ${found} 个包到 ${dest}"
+            echo "::endgroup::"
+          done < ../cfg/packages.extra.conf
+
+      - name: 初始化 feeds
+        run: |
+          set -euo pipefail
+          cd zwrt
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: 写入基础配置 + 应用插件清单并逐个校验
+        run: |
+          set -euo pipefail
+          cd zwrt
+
+          # 基础机型配置（所有机型同一 subtarget）
+          {
+            echo 'CONFIG_TARGET_zte=y'
+            echo 'CONFIG_TARGET_zte_zx279133=y'
+            echo "CONFIG_TARGET_zte_zx279133_DEVICE_${DEVICE}=y"
+            echo 'CONFIG_TARGET_ROOTFS_SQUASHFS=y'
+            echo 'CONFIG_TARGET_ROOTFS_INITRAMFS=y'
+            echo 'CONFIG_TARGET_IMAGES_GZIP=y'
+            echo 'CONFIG_LUCI_LANG_zh_Hans=y'
+          } > .config
+
+          # 合并插件清单：通用 + 机型专属
+          : > /tmp/plugin-list.txt
+          while IFS= read -r line || [ -n "$line" ]; do
+            [ -z "$line" ] && continue
+            case "$line" in \#*) continue;; esac
+            echo "$line" >> /tmp/plugin-list.txt
+          done < ../cfg/plugins.conf
+          EXTRA="../cfg/plugins-${DEVICE}.conf"
+          if [ -f "$EXTRA" ]; then
+            while IFS= read -r line || [ -n "$line" ]; do
+              [ -z "$line" ] && continue
+              case "$line" in \#*) continue;; esac
+              echo "$line" >> /tmp/plugin-list.txt
+            done < "$EXTRA"
+          fi
+
+          # 写插件开关并逐个校验存在性（缺包立即失败，不等编译）
+          echo "校验插件清单（$(wc -l < /tmp/plugin-list.txt) 项）..."
+          while IFS= read -r pkg; do
+            [ -z "$pkg" ] && continue
+            case "$pkg" in
+              -*)
+                sym="${pkg#-}"
+                echo "# CONFIG_PACKAGE_${sym} is not set" >> .config
+                continue
+                ;;
+            esac
+            echo "CONFIG_PACKAGE_${pkg}=y" >> .config
+            # 在源码树（含外部包与 feeds）里查找该包定义或 Kconfig 符号
+            if ! grep -rqs -e "Package/${pkg}$" -e "PACKAGE_${pkg}\b" -e "config PACKAGE_${pkg}$" \
+                  package feeds 2>/dev/null; then
+              echo "::error::插件 '${pkg}' 在配置里不存在（机型 ${DEVICE}）。请检查 plugins.conf / packages.extra.conf / feeds"
+              exit 1
+            fi
+            echo "  OK  ${pkg}"
+          done < /tmp/plugin-list.txt
+
+          make defconfig
+
+          # 校验机型确实生效
+          grep -q "^CONFIG_TARGET_zte_zx279133_DEVICE_${DEVICE}=y$" .config || {
+            echo "::error::机型 ${DEVICE} 未生效，检查 targets.conf 中的 device_id 是否与上游 define Device 一致"; exit 1;
+          }
+          echo "OK 机型 ${DEVICE} 已生效"
+          cp /tmp/plugin-list.txt "packages-${DEVICE}.txt"
+          echo "UPSTREAM_SHA=${UPSTREAM_SHA}" > build-info.txt
+          echo "DEVICE=${DEVICE}" >> build-info.txt
+          echo "STAMP=${STAMP}" >> build-info.txt
+
+      - name: 下载源码包
+        if: ${{ env.CHECK_ONLY != 'true' }}
+        run: |
+          set -euo pipefail
+          cd zwrt
+          make download -j$(nproc) || (echo '并行下载失败，串行重试' && make download -j1 V=s)
+
+      - name: 编译固件
+        if: ${{ env.CHECK_ONLY != 'true' }}
+        run: |
+          set -euo pipefail
+          cd zwrt
+          make -j$(nproc) || (echo '并行编译失败，串行重试输出详细日志' && make -j1 V=s)
+
+      - name: 收集产物（squashfs-sysupgrade.bin + initramfs.itb）
+        if: ${{ env.CHECK_ONLY != 'true' }}
+        id: collect
+        run: |
+          set -euo pipefail
+          cd zwrt
+          OUT="bin/targets/zte/zx279133"
+          ls -lh "$OUT" || true
+          mkdir -p "../out-${DEVICE}"
+          BIN=$(find "$OUT" -maxdepth 1 -type f -name "*${PREFIX}*squashfs-sysupgrade.bin" | head -1)
+          ITB=$(find "$OUT" -maxdepth 1 -type f -name "*${PREFIX}*initramfs.itb" | head -1)
+          [ -n "$BIN" ] || { echo "::error::未找到 ${DEVICE} 的 squashfs-sysupgrade.bin"; exit 1; }
+          [ -n "$ITB" ] || { echo "::error::未找到 ${DEVICE} 的 initramfs.itb"; exit 1; }
+          cp "$BIN" "$ITB" "../out-${DEVICE}/"
+          cp "packages-${DEVICE}.txt" "build-info.txt" "../out-${DEVICE}/"
+          cd "../out-${DEVICE}"
+          sha256sum * > SHA256SUMS.txt
+          ls -lh
+          echo "bin_name=$(basename "$BIN")" >> "$GITHUB_OUTPUT"
+          echo "itb_name=$(basename "$ITB")" >> "$GITHUB_OUTPUT"
+
+      - name: 上传 Actions artifact
+        if: ${{ env.CHECK_ONLY != 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: zwrt-${{ matrix.device }}-${{ needs.prepare.outputs.stamp }}
+          path: out-${{ matrix.device }}/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: 发布到 Releases（每机型保留最近 2 次）
+        if: ${{ env.CHECK_ONLY != 'true' && env.DO_RELEASE == 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${DEVICE}-${STAMP}"
+          cd "out-${DEVICE}"
+          BIN=$(grep -E 'squashfs-sysupgrade\.bin' SHA256SUMS.txt | awk '{print $2}')
+          ITB=$(grep -E 'initramfs\.itb' SHA256SUMS.txt | awk '{print $2}')
+          {
+            echo "## ${LABEL} (${DEVICE})"
+            echo
+            echo "- 源码：fxfall/ZWRT @ ${UPSTREAM_REF} (\`${UPSTREAM_SHA}\`)"
+            echo "- 编译时间：${STAMP} (Asia/Shanghai)"
+            echo "- 附件：\`${BIN}\`、\`${ITB}\`"
+            echo "- 插件清单：见 packages-${DEVICE}.txt"
+            echo "- 校验：见 SHA256SUMS.txt"
+            echo
+            echo "刷机：sysupgrade.bin 用于系统内升级；initramfs.itb 用于 U-Boot 首次刷入/救砖。刷前务必备份原厂固件。"
+          } > release-notes.md
+
+          gh release create "$TAG" ./* \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "${LABEL} · ${STAMP}" \
+            --notes-file release-notes.md
+
+          echo "已发布 ${TAG}，清理旧版本（保留最近 2 次）..."
+          # 按 tag 前缀列出该机型历史 release，按创建时间倒序，删除第 3 个及以后
+          gh release list --repo "${GITHUB_REPOSITORY}" --limit 100 \
+            --json tagName,createdAt \
+            | python3 -c '
+          import sys, json, subprocess, os
+          prefix = os.environ["DEVICE"] + "-"
+          data = json.load(sys.stdin)
+          tags = sorted(
+              [r for r in data if r["tagName"].startswith(prefix)],
+              key=lambda r: r["createdAt"], reverse=True)
+          for r in tags[2:]:
+              tag = r["tagName"]
+              print("删除旧 release:", tag, flush=True)
+              subprocess.run(["gh", "release", "delete", tag, "--repo",
+                              os.environ["GITHUB_REPOSITORY"], "--yes", "--cleanup-tag"],
+                             check=False)
+          '
