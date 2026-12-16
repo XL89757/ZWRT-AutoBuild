@@ -1,10 +1,10 @@
 name: Build ZWRT Firmware
 
-# 每 24 小时（北京时间每天 09:07）自动编译；GitHub schedule 按 UTC，故写 01:07
+# 每 24 小时（北京时间每天 02:07）自动编译；GitHub schedule 按 UTC，故写 18:07（前一天）
 # 分钟用 7 而非 0：避开整点拥堵，降低被丢弃概率
 on:
   schedule:
-    - cron: '7 1 * * *'
+    - cron: '7 18 * * *'
   workflow_dispatch:
     inputs:
       upstream_ref:
@@ -310,6 +310,21 @@ jobs:
             echo
             echo "刷机：sysupgrade.bin 用于系统内升级；initramfs.itb 用于 U-Boot 首次刷入/救砖。刷前务必备份原厂固件。"
           } > release-notes.md
+
+          # 追加插件变更记录（版本化数据源：cfg/CHANGELOG.md）
+          CHLOG="${GITHUB_WORKSPACE}/cfg/CHANGELOG.md"
+          if [ -f "$CHLOG" ]; then
+            {
+              echo
+              echo "---"
+              echo
+              echo "## 插件变更记录"
+              echo
+              echo "固件内置插件相对此前版本的调整（详见仓库 CHANGELOG.md）："
+              echo
+              cat "$CHLOG"
+            } >> release-notes.md
+          fi
 
           gh release create "$TAG" ./* \
             --repo "${GITHUB_REPOSITORY}" \

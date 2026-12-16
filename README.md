@@ -16,7 +16,7 @@
 
 ## 编译策略
 
-- **定时**：每 24 小时，北京时间每天 **09:07**（cron `7 1 * * *` UTC）
+- **定时**：每 24 小时，北京时间每天 **02:07**（cron `7 18 * * *` UTC）
 - **并行**：3 机型矩阵并行，单机失败不影响其他机型（`fail-fast: false`）
 - **实时源码**：每次 `git clone --depth 1` 拉取 `fxfall/ZWRT` 的 `next` 分支，记录 commit SHA
 - **插件校验**：编译前逐包校验，包名写错约 10 分钟内 `::error::` 退出，不会白等一小时
@@ -33,17 +33,36 @@ ZWRT-AutoBuild/
 ├── plugins.conf                           # 通用插件清单（版本化）
 ├── plugins-<机型>.conf                    # 可选：机型专属插件（优先级更高）
 ├── packages.extra.conf                    # 外部包源 + ref（版本化）
+├── CHANGELOG.md                           # 插件变更记录（写入每次 Release Notes）
 └── README.md
 ```
 
-## 内置插件
+## 内置插件（完整清单）
 
-- **PassWall2**：`Openwrt-Passwall/openwrt-passwall2`（主程序）
-- **PassWall2 依赖**：`Openwrt-Passwall/openwrt-passwall-packages`（xray-core、sing-box、geoview、chinadns-ng 等）
-- **MaoFan 猫点饭主题**：`huladabang/luci-theme-maofan`（`luci-theme-maofan`、`luci-app-maofan`、`maofan-data`、`maofan-stun`）
-- 中文界面、ttyd、curl 等基础包
+插件清单的唯一数据源是 [`plugins.conf`](plugins.conf) + [`packages.extra.conf`](packages.extra.conf)。当前内置如下：
 
-完整清单在每次 Release 的 `packages-<机型>.txt` 附件里。
+| 类别 | 插件 / 包 | 来源 | 说明 |
+|---|---|---|---|
+| 基础 | `luci` | 上游 | LuCI 管理界面 |
+| 基础 | `luci-i18n-base-zh-cn`、`luci-i18n-firewall-zh-cn` | 上游 | 中文界面（由 `CONFIG_LUCI_LANG_zh_Hans` 生成） |
+| 工具 | `luci-app-ttyd`、`curl`、`ca-bundle` | 上游 | 网页终端、下载工具、CA 证书 |
+| 代理 | `luci-app-passwall2` | `Openwrt-Passwall/openwrt-passwall2` | PassWall2 透明代理主程序 |
+| 代理依赖 | xray-core、sing-box、geoview、chinadns-ng 等 | `Openwrt-Passwall/openwrt-passwall-packages` | PassWall2 运行依赖 |
+| 主题 | `luci-theme-maofan` | `huladabang/luci-theme-maofan` | 猫点饭主题（必需） |
+| 主题 | `luci-app-maofan`、`maofan-data`、`maofan-stun`、`nlbwmon` | `huladabang/luci-theme-maofan` | 主题配套（`?` 尽力而为） |
+| ZTE 功能 | `luci-app-zte-iptv` | 上游 `package/zte` | IPTV 组播/桥接管理（2026-12 添加） |
+| ZTE 功能 | `luci-app-zte-audit` | 上游 `package/zte` | NPU 行为审计（2026-12 添加） |
+| ZTE 功能 | `luci-app-fwupdate` | 上游 `package/utils` | 固件在线升级，配合本仓库 Releases（2026-12 添加） |
+
+> 每次构建的精确包清单见该次 Release 的 `packages-<机型>.txt` 附件。
+
+## 插件变更记录
+
+新增/移除插件会登记在 [`CHANGELOG.md`](CHANGELOG.md)，格式形如「2026-12 起添加 XXX 插件」。**每次构建发布 Release 时，变更记录会同时写入该版本的 Release Notes**，因此可从任意一次 Release 直接看出插件相对此前的调整。
+
+当前记录：
+
+- **2026-12**：添加 `luci-app-zte-iptv`（IPTV 管理）、`luci-app-zte-audit`（NPU 审计）、`luci-app-fwupdate`（固件在线升级）。三者均为上游内置包，传递依赖由 Kconfig 自动选中。
 
 ## 如何修改
 
@@ -57,6 +76,8 @@ ZWRT-AutoBuild/
 | `luci-i18n-*` | 由 `CONFIG_LUCI_LANG_zh_Hans=y` 自动生成，无需单独写 |
 
 提交后下次构建生效。校验用 `make defconfig` 的权威结果判定，包名写错或依赖不满足会在约 10 分钟内报 `::error::` 退出。
+
+> **同步登记变更**：每次加/减插件后，在 [`CHANGELOG.md`](CHANGELOG.md) 顶部按 `## YYYY-MM` 写一条记录（形如「2026-12 起添加 XXX 插件」）。该记录会自动写进下次及后续构建发布的 Release Notes。
 
 **升级外部插件版本**：编辑 [`packages.extra.conf`](packages.extra.conf) 里的 `ref`（建议固定 tag/commit 以复现），提交即可。
 
