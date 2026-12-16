@@ -61,8 +61,10 @@ jobs:
                   })
           if not rows:
               raise SystemExit('::error::targets.conf 未定义任何机型')
+          import sys
           print('matrix=' + json.dumps({'include': rows}, ensure_ascii=False))
-          print(f'::notice::机型矩阵共 {len(rows)} 台: ' + ', '.join(r['device'] for r in rows))
+          # notice 写到 stderr，避免污染 GITHUB_OUTPUT
+          print(f'::notice::机型矩阵共 {len(rows)} 台: ' + ', '.join(r['device'] for r in rows), file=sys.stderr)
           PY
 
   build:
