@@ -36,7 +36,7 @@ jobs:
       matrix: ${{ steps.matrix.outputs.matrix }}
       stamp: ${{ steps.matrix.outputs.stamp }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: 从 targets.conf 生成机型矩阵 + 时间戳
         id: matrix
         run: |
@@ -86,7 +86,7 @@ jobs:
 
     steps:
       - name: 检出本配置仓库
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           path: cfg
 
