@@ -50,19 +50,19 @@ ZWRT-AutoBuild/
 | 代理依赖 | xray-core、sing-box、geoview、chinadns-ng 等 | `Openwrt-Passwall/openwrt-passwall-packages` | PassWall2 运行依赖 |
 | 主题 | `luci-theme-maofan` | `huladabang/luci-theme-maofan` | 猫点饭主题（必需） |
 | 主题 | `luci-app-maofan`、`maofan-data`、`maofan-stun`、`nlbwmon` | `huladabang/luci-theme-maofan` | 主题配套（`?` 尽力而为） |
-| ZTE 功能 | `luci-app-zte-iptv` | 上游 `package/zte` | IPTV 组播/桥接管理（2026-12 添加） |
-| ZTE 功能 | `luci-app-zte-audit` | 上游 `package/zte` | NPU 行为审计（2026-12 添加） |
-| ZTE 功能 | `luci-app-fwupdate` | 上游 `package/utils` | 固件在线升级，配合本仓库 Releases（2026-12 添加） |
+| ZTE 功能 | `luci-app-zte-iptv` | 上游 `package/zte` | IPTV 组播/桥接管理（2026-12-16 添加） |
+| ZTE 功能 | `luci-app-zte-audit` | 上游 `package/zte` | NPU 行为审计（2026-12-16 添加） |
+| ZTE 功能 | `luci-app-fwupdate` | 上游 `package/utils` | 固件在线升级，配合本仓库 Releases（2026-12-16 添加） |
 
 > 每次构建的精确包清单见该次 Release 的 `packages-<机型>.txt` 附件。
 
 ## 插件变更记录
 
-新增/移除插件会登记在 [`CHANGELOG.md`](CHANGELOG.md)，格式形如「2026-12 起添加 XXX 插件」。**每次构建发布 Release 时，变更记录会同时写入该版本的 Release Notes**，因此可从任意一次 Release 直接看出插件相对此前的调整。
+新增/移除插件会登记在 [`CHANGELOG.md`](CHANGELOG.md)，格式形如「2026-12-16 起添加 XXX 插件」。**每次构建发布 Release 时，变更记录会同时写入该版本的 Release Notes**，因此可从任意一次 Release 直接看出插件相对此前的调整。
 
 当前记录：
 
-- **2026-12**：添加 `luci-app-zte-iptv`（IPTV 管理）、`luci-app-zte-audit`（NPU 审计）、`luci-app-fwupdate`（固件在线升级）。三者均为上游内置包，传递依赖由 Kconfig 自动选中。
+- **2026-12-16**：添加 `luci-app-zte-iptv`（IPTV 管理）、`luci-app-zte-audit`（NPU 审计）、`luci-app-fwupdate`（固件在线升级）。三者均为上游内置包，传递依赖由 Kconfig 自动选中。
 
 ## 如何修改
 
@@ -77,7 +77,7 @@ ZWRT-AutoBuild/
 
 提交后下次构建生效。校验用 `make defconfig` 的权威结果判定，包名写错或依赖不满足会在约 10 分钟内报 `::error::` 退出。
 
-> **同步登记变更**：每次加/减插件后，在 [`CHANGELOG.md`](CHANGELOG.md) 顶部按 `## YYYY-MM` 写一条记录（形如「2026-12 起添加 XXX 插件」）。该记录会自动写进下次及后续构建发布的 Release Notes。
+> **同步登记变更**：每次加/减插件后，在 [`CHANGELOG.md`](CHANGELOG.md) 顶部按 `## YYYY-MM-DD` 写一条记录（形如「2026-12-16 起添加 XXX 插件」）。该记录会自动写进下次及后续构建发布的 Release Notes。
 
 **升级外部插件版本**：编辑 [`packages.extra.conf`](packages.extra.conf) 里的 `ref`（建议固定 tag/commit 以复现），提交即可。
 
