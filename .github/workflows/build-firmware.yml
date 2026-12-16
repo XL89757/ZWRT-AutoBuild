@@ -74,7 +74,7 @@ jobs:
       max-parallel: 3
       matrix: ${{ fromJson(needs.prepare.outputs.matrix) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 360
+    timeout-minutes: 600
     env:
       DEVICE: ${{ matrix.device }}
       LABEL: ${{ matrix.label }}
@@ -113,7 +113,9 @@ jobs:
 
       - name: 安装编译依赖
         run: |
-          sudo apt update -y
+          # GitHub runner 偶尔无法访问微软第三方 apt 源（403），移除无关源后重试
+          sudo rm -f /etc/apt/sources.list.d/*microsoft* /etc/apt/sources.list.d/*azure* 2>/dev/null || true
+          sudo apt-get update -y || (sleep 10 && sudo apt-get update -y)
           sudo apt install -y ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential \
             bzip2 ccache clang cmake cpio curl device-tree-compiler ecj fastjar flex gawk gettext gcc-multilib \
             g++-multilib git gnutls-dev gperf haveged help2man intltool lib32gcc-s1 libc6-dev-i386 libelf-dev \
@@ -257,13 +259,15 @@ jobs:
         run: |
           set -euo pipefail
           cd zwrt
-          # 单独编译目标包前必须先构建 host 工具（openssl/sed 等），否则目标包
-          # 不会自动推导 tools/compile 前置依赖。libsepol 3.9 曾出现开发头文件缺失，
-          # 因此在 host 工具就绪后清理并单独编译它，再继续整包构建。
-          make tools/compile -j$(nproc) V=s
-          make package/libs/libsepol/clean
-          make package/libs/libsepol/compile -j$(nproc) V=s
-          make -j$(nproc) || (echo '并行编译失败，串行重试输出详细日志' && make -j1 V=s)
+          # 必须让 OpenWrt 顶层 make 自行调度 tools、toolchain、package 的完整依赖，
+          # 不能提前单独编译目标包（会缺少 toolchain/install 等前置阶段）。
+          # 若并行构建在 libsepol 留下空 install 目录，清理后重试；不清理残留会导致
+          # 后续串行重试反复命中同一个空目录。
+          make -j$(nproc) || {
+            echo '首次编译失败，清理 libsepol 残留后重试'
+            make package/libs/libsepol/clean || true
+            make -j$(nproc) V=s
+          }
 
       - name: 收集产物（squashfs-sysupgrade.bin + initramfs.itb）
         if: ${{ env.CHECK_ONLY != 'true' }}
