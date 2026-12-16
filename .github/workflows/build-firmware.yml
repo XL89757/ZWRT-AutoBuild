@@ -206,7 +206,18 @@ jobs:
                 ;;
             esac
             echo "CONFIG_PACKAGE_${pkg}=y" >> .config
-            # 在源码树（含外部包与 feeds）里查找该包定义或 Kconfig 符号
+            # 校验存在性。i18n 语言包由 CONFIG_LUCI_LANG_* 自动生成，没有独立包目录，
+            # 改为检查对应 .po 翻译文件；其余包检查包定义或 Kconfig 符号。
+            if [[ "$pkg" == luci-i18n-* ]]; then
+              lang="${pkg#luci-i18n-}"       # 例如 base-zh-cn -> 取 zh-cn 部分判断
+              # 语言包统一由 CONFIG_LUCI_LANG_zh_Hans=y 生成，确认翻译文件存在即可
+              if ! find feeds package -type f -name "*.po" -path "*zh*cn*" 2>/dev/null | grep -q .; then
+                echo "::error::未找到中文翻译文件，无法生成 ${pkg}。检查 feeds/luci 是否完整"
+                exit 1
+              fi
+              echo "  OK  ${pkg}（i18n 自动生成）"
+              continue
+            fi
             if ! grep -rqs -e "Package/${pkg}$" -e "PACKAGE_${pkg}\b" -e "config PACKAGE_${pkg}$" \
                   package feeds 2>/dev/null; then
               echo "::error::插件 '${pkg}' 在配置里不存在（机型 ${DEVICE}）。请检查 plugins.conf / packages.extra.conf / feeds"

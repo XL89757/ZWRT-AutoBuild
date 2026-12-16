@@ -12,8 +12,6 @@
 | `zte_g7615v2` | ZTE ZXHN G7615V2（联通 FTTR 主网关） | ZX279133 | sysupgrade + initramfs |
 | `zte_g7615` | ZTE ZXHN G7615（电信/联通） | ZX279132 | sysupgrade + initramfs |
 
-> **G7615TV2 未纳入**：经核实上游 `fxfall/ZWRT` 源码树中没有该机型的设备定义（无对应 `.mk`、代码搜索 0 结果），刷入不适配固件有变砖风险，因此不加入矩阵。待上游适配后，在 `targets.conf` 加一行即可。
-
 机型清单唯一数据源是 [`targets.conf`](targets.conf)，工作流自动生成矩阵。三台机器同属 `zte/zx279133` subtarget，产物目录统一为 `bin/targets/zte/zx279133/`。
 
 ## 编译策略
