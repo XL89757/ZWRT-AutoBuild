@@ -257,6 +257,10 @@ jobs:
         run: |
           set -euo pipefail
           cd zwrt
+          # libsepol 3.9 首次全量构建时出现过“编译/安装被跳过、开发头文件缺失”。
+          # 先清理该包残留状态并单独完整编译，避免三个机型在同一位置失败。
+          make package/libs/libsepol/clean
+          make package/libs/libsepol/compile -j$(nproc) V=s
           make -j$(nproc) || (echo '并行编译失败，串行重试输出详细日志' && make -j1 V=s)
 
       - name: 收集产物（squashfs-sysupgrade.bin + initramfs.itb）
