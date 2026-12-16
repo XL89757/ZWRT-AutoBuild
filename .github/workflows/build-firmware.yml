@@ -194,39 +194,46 @@ jobs:
             done < "$EXTRA"
           fi
 
-          # 写插件开关并逐个校验存在性（缺包立即失败，不等编译）
-          echo "校验插件清单（$(wc -l < /tmp/plugin-list.txt) 项）..."
+          # 写入全部插件开关（i18n 语言包由 CONFIG_LUCI_LANG_zh_Hans 自动生成，无需单独写）
+          echo "写入插件清单（$(wc -l < /tmp/plugin-list.txt) 项）..."
           while IFS= read -r pkg; do
             [ -z "$pkg" ] && continue
             case "$pkg" in
               -*)
-                sym="${pkg#-}"
-                echo "# CONFIG_PACKAGE_${sym} is not set" >> .config
-                continue
+                echo "# CONFIG_PACKAGE_${pkg#-} is not set" >> .config
+                ;;
+              \?*)                # ? 前缀 = 尽力而为，依赖不满足不阻塞
+                echo "CONFIG_PACKAGE_${pkg#\?}=y" >> .config
+                ;;
+              luci-i18n-*) ;;     # 由 CONFIG_LUCI_LANG_zh_Hans=y 自动生成
+              *)
+                echo "CONFIG_PACKAGE_${pkg}=y" >> .config
                 ;;
             esac
-            echo "CONFIG_PACKAGE_${pkg}=y" >> .config
-            # 校验存在性。i18n 语言包由 CONFIG_LUCI_LANG_* 自动生成，没有独立包目录，
-            # 改为检查对应 .po 翻译文件；其余包检查包定义或 Kconfig 符号。
-            if [[ "$pkg" == luci-i18n-* ]]; then
-              lang="${pkg#luci-i18n-}"       # 例如 base-zh-cn -> 取 zh-cn 部分判断
-              # 语言包统一由 CONFIG_LUCI_LANG_zh_Hans=y 生成，确认翻译文件存在即可
-              if ! find feeds package -type f -name "*.po" -path "*zh*cn*" 2>/dev/null | grep -q .; then
-                echo "::error::未找到中文翻译文件，无法生成 ${pkg}。检查 feeds/luci 是否完整"
-                exit 1
-              fi
-              echo "  OK  ${pkg}（i18n 自动生成）"
-              continue
-            fi
-            if ! grep -rqs -e "Package/${pkg}$" -e "PACKAGE_${pkg}\b" -e "config PACKAGE_${pkg}$" \
-                  package feeds 2>/dev/null; then
-              echo "::error::插件 '${pkg}' 在配置里不存在（机型 ${DEVICE}）。请检查 plugins.conf / packages.extra.conf / feeds"
-              exit 1
-            fi
-            echo "  OK  ${pkg}"
           done < /tmp/plugin-list.txt
 
+          # make defconfig 是 Kconfig 的权威判定：不存在的符号会被丢弃，
+          # 依赖不满足的包会被自动设为 not set。据此逐个校验最可靠。
           make defconfig
+
+          echo "校验插件是否真正生效..."
+          while IFS= read -r pkg; do
+            [ -z "$pkg" ] && continue
+            case "$pkg" in
+              -*|luci-i18n-*) echo "  SKIP ${pkg}"; continue ;;
+            esac
+            real="${pkg#\?}"
+            if grep -q "^CONFIG_PACKAGE_${real}=y$" .config; then
+              echo "  OK   ${real}"
+            elif [[ "$pkg" == \?* ]]; then
+              echo "  WARN ${real}（可选，依赖未满足已跳过）"
+            else
+              echo "::error::插件 '${real}' 未生效（机型 ${DEVICE}）：可能包名不存在或依赖不满足。请检查 plugins.conf / packages.extra.conf"
+              echo "--- 相关 .config 片段 ---"
+              grep -i "$real" .config || true
+              exit 1
+            fi
+          done < /tmp/plugin-list.txt
 
           # 校验机型确实生效
           grep -q "^CONFIG_TARGET_zte_zx279133_DEVICE_${DEVICE}=y$" .config || {
