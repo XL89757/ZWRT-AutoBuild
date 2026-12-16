@@ -47,7 +47,16 @@ ZWRT-AutoBuild/
 
 ## 如何修改
 
-**加/减插件**：编辑 [`plugins.conf`](plugins.conf)，一行一个包名（不含 `CONFIG_PACKAGE_` 前缀），`-包名` 表示强制关闭。提交后下次构建生效。
+**加/减插件**：编辑 [`plugins.conf`](plugins.conf)，一行一个包名（不含 `CONFIG_PACKAGE_` 前缀）：
+
+| 写法 | 含义 |
+|---|---|
+| `包名` | 必需，未生效立即报错 |
+| `?包名` | 尽力而为，依赖不满足时跳过但不阻塞构建 |
+| `-包名` | 强制关闭 |
+| `luci-i18n-*` | 由 `CONFIG_LUCI_LANG_zh_Hans=y` 自动生成，无需单独写 |
+
+提交后下次构建生效。校验用 `make defconfig` 的权威结果判定，包名写错或依赖不满足会在约 10 分钟内报 `::error::` 退出。
 
 **升级外部插件版本**：编辑 [`packages.extra.conf`](packages.extra.conf) 里的 `ref`（建议固定 tag/commit 以复现），提交即可。
 
