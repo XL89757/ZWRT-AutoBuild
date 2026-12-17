@@ -180,6 +180,10 @@ jobs:
             echo 'CONFIG_TARGET_ROOTFS_INITRAMFS=y'
             echo 'CONFIG_TARGET_IMAGES_GZIP=y'
             echo 'CONFIG_LUCI_LANG_zh_Hans=y'
+            # OpenClash 依赖 ruby；aarch64 默认开启 RUBY_ENABLE_YJIT，会通过
+            # PKG_BUILD_DEPENDS 拉入 rust/host（其 bootstrap 需从 CI 下载 LLVM，404 失败）。
+            # 关闭 YJIT 后 ruby 以 --disable-yjit 构建，不再依赖 rust，OpenClash 不受影响。
+            echo '# CONFIG_RUBY_ENABLE_YJIT is not set'
           } > .config
 
           # 合并插件清单：通用 + 机型专属
@@ -219,6 +223,12 @@ jobs:
           # make defconfig 是 Kconfig 的权威判定：不存在的符号会被丢弃，
           # 依赖不满足的包会被自动设为 not set。据此逐个校验最可靠。
           make defconfig
+
+          # 兜底：ruby 的 YJIT 若被重新打开会拉入 rust/host，这里提前拦住
+          if grep -q '^CONFIG_RUBY_ENABLE_YJIT=y$' .config; then
+            echo "::error::CONFIG_RUBY_ENABLE_YJIT 未关闭，将触发 rust/host 构建（LLVM 下载会失败）"
+            exit 1
+          fi
 
           echo "校验插件是否真正生效..."
           while IFS= read -r pkg; do
