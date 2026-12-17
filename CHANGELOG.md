@@ -4,6 +4,12 @@
 
 条目按时间倒序排列，精确到日，格式：`## YYYY-MM-DD` + 变更列表。
 
+## 2026-12-17
+
+- 移除 `luci-app-passwall2`：PassWall2 及其外部依赖源（openwrt-passwall2、openwrt-passwall-packages）整体下线
+- 添加 `luci-app-openclash`：OpenClash 代理（上游 `fxfall/luci` feed 内置 0.48.002；TUN 依赖由上游 `kmod-npu-tun` 以 `PROVIDES:=kmod-tun` 提供，其余依赖由 Kconfig 自动选中）
+- `luci-app-zte-iptv` 已于 2026-12-16 添加，本次保持不变
+
 ## 2026-12-16
 
 - 添加 `luci-app-zte-iptv`：ZTE 专用 IPTV 管理（桥接 / OMCProxy / MSD Hub），上游 `package/zte`

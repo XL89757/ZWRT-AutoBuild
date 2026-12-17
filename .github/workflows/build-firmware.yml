@@ -125,7 +125,7 @@ jobs:
             python3-pyelftools qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo uglifyjs \
             upx-ucl unzip vim wget xmlto xxd zlib1g-dev zstd
 
-      - name: 拉取外部插件包（PassWall2 / 依赖 / MaoFan 主题）
+      - name: 拉取外部插件包（MaoFan 主题）
         run: |
           set -euo pipefail
           cd zwrt

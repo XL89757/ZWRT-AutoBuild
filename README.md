@@ -2,7 +2,7 @@
 
 基于 [fxfall/ZWRT](https://github.com/fxfall/ZWRT) 的**纯配置编译仓库**：不持有上游源码副本，每次构建实时拉取上游，按机型矩阵并行编译，产物发布到本仓库 Releases。
 
-内置 **PassWall2** 透明代理与 **MaoFan（猫点饭）** 主题。
+内置 **OpenClash** 代理与 **MaoFan（猫点饭）** 主题。
 
 ## 支持的机型
 
@@ -46,8 +46,8 @@ ZWRT-AutoBuild/
 | 基础 | `luci` | 上游 | LuCI 管理界面 |
 | 基础 | `luci-i18n-base-zh-cn`、`luci-i18n-firewall-zh-cn` | 上游 | 中文界面（由 `CONFIG_LUCI_LANG_zh_Hans` 生成） |
 | 工具 | `luci-app-ttyd`、`curl`、`ca-bundle` | 上游 | 网页终端、下载工具、CA 证书 |
-| 代理 | `luci-app-passwall2` | `Openwrt-Passwall/openwrt-passwall2` | PassWall2 透明代理主程序 |
-| 代理依赖 | xray-core、sing-box、geoview、chinadns-ng 等 | `Openwrt-Passwall/openwrt-passwall-packages` | PassWall2 运行依赖 |
+| 代理 | `luci-app-openclash` | 上游 luci feed（`fxfall/luci`） | OpenClash 代理（2026-12-17 替换 PassWall2） |
+| 代理内核 | Mihomo / Clash 内核 | 首次使用在 LuCI 内下载 | 内核不随包内置；TUN 依赖由上游 `kmod-npu-tun` 提供 |
 | 主题 | `luci-theme-maofan` | `huladabang/luci-theme-maofan` | 猫点饭主题（必需） |
 | 主题 | `luci-app-maofan`、`maofan-data`、`maofan-stun`、`nlbwmon` | `huladabang/luci-theme-maofan` | 主题配套（`?` 尽力而为） |
 | ZTE 功能 | `luci-app-zte-iptv` | 上游 `package/zte` | IPTV 组播/桥接管理（2026-12-16 添加） |
@@ -62,6 +62,7 @@ ZWRT-AutoBuild/
 
 当前记录：
 
+- **2026-12-17**：移除 `luci-app-passwall2`（含 PassWall2 外部源），添加 `luci-app-openclash`（上游 luci feed 内置）。
 - **2026-12-16**：添加 `luci-app-zte-iptv`（IPTV 管理）、`luci-app-zte-audit`（NPU 审计）、`luci-app-fwupdate`（固件在线升级）。三者均为上游内置包，传递依赖由 Kconfig 自动选中。
 
 ## 如何修改
