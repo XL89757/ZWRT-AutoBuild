@@ -78,7 +78,9 @@ jobs:
     env:
       DEVICE: ${{ matrix.device }}
       LABEL: ${{ matrix.label }}
-      PREFIX: ${{ matrix.prefix }}
+      # 注意：不要命名为 PREFIX——它会作为环境变量泄漏进 OpenWrt 包构建的 make，
+      # 覆盖 libsepol 等包 Makefile 里的 PREFIX ?= /usr，导致头文件装错目录、InstallDev 失败
+      ARTIFACT_PREFIX: ${{ matrix.prefix }}
       STAMP: ${{ needs.prepare.outputs.stamp }}
       UPSTREAM_REF: ${{ inputs.upstream_ref || 'next' }}
       DO_RELEASE: ${{ inputs.release || true }}
@@ -278,8 +280,8 @@ jobs:
           OUT="bin/targets/zte/zx279133"
           ls -lh "$OUT" || true
           mkdir -p "../out-${DEVICE}"
-          BIN=$(find "$OUT" -maxdepth 1 -type f -name "*${PREFIX}*squashfs-sysupgrade.bin" | head -1)
-          ITB=$(find "$OUT" -maxdepth 1 -type f -name "*${PREFIX}*initramfs.itb" | head -1)
+          BIN=$(find "$OUT" -maxdepth 1 -type f -name "*${ARTIFACT_PREFIX}*squashfs-sysupgrade.bin" | head -1)
+          ITB=$(find "$OUT" -maxdepth 1 -type f -name "*${ARTIFACT_PREFIX}*initramfs.itb" | head -1)
           [ -n "$BIN" ] || { echo "::error::未找到 ${DEVICE} 的 squashfs-sysupgrade.bin"; exit 1; }
           [ -n "$ITB" ] || { echo "::error::未找到 ${DEVICE} 的 initramfs.itb"; exit 1; }
           cp "$BIN" "$ITB" "../out-${DEVICE}/"
