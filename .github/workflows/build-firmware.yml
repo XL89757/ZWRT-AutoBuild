@@ -184,6 +184,11 @@ jobs:
             # 拉入 rust/host（其 bootstrap 需从 CI 下载 LLVM，404 失败）。
             # 关闭后 ruby 以 --disable-yjit 构建，不再依赖 rust；对当前插件清单无副作用。
             echo '# CONFIG_RUBY_ENABLE_YJIT is not set'
+            # PassWall2 在 aarch64 上默认开启 Rust 版 Shadowsocks 客户端
+            # (INCLUDE_Shadowsocks_Rust_Client -> shadowsocks-rust-sslocal)，其
+            # PKG_BUILD_DEPENDS:=rust/host 同样会触发 LLVM 下载 404。关闭它后
+            # PassWall2 仍可用 Xray / SingBox / shadowsocksr-libev 等核心，功能不受影响。
+            echo '# CONFIG_PACKAGE_luci-app-passwall2_INCLUDE_Shadowsocks_Rust_Client is not set'
           } > .config
 
           # 合并插件清单：通用 + 机型专属
@@ -224,9 +229,14 @@ jobs:
           # 依赖不满足的包会被自动设为 not set。据此逐个校验最可靠。
           make defconfig
 
-          # 兜底：ruby 的 YJIT 若被重新打开会拉入 rust/host（LLVM 下载失败），这里提前拦住
-          if grep -q '^CONFIG_RUBY_ENABLE_YJIT=y$' .config; then
-            echo "::error::CONFIG_RUBY_ENABLE_YJIT 未关闭，将触发 rust/host 构建（LLVM 下载会失败）"
+          # 兜底：若 rust/host 依赖被重新打开会白等一小时编译，这里提前拦住。
+          # 来源可能有两个：ruby YJIT，或 PassWall2 的 Shadowsocks Rust 客户端。
+          if grep -q '^CONFIG_RUBY_ENABLE_YJIT=y$' .config || \
+             grep -q '^CONFIG_PACKAGE_luci-app-passwall2_INCLUDE_Shadowsocks_Rust_Client=y$' .config || \
+             grep -q '^CONFIG_PACKAGE_shadowsocks-rust-sslocal=y$' .config || \
+             grep -q '^CONFIG_PACKAGE_shadow-tls=y$' .config; then
+            echo "::error::检测到会拉入 rust/host 的配置（ruby YJIT / PassWall2 Shadowsocks Rust / shadow-tls），LLVM 下载会失败"
+            grep -E 'RUBY_ENABLE_YJIT|Shadowsocks_Rust|shadowsocks-rust|shadow-tls' .config || true
             exit 1
           fi
 
