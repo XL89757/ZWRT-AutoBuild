@@ -4,6 +4,12 @@
 
 条目按时间倒序排列，精确到日，格式：`## YYYY-MM-DD` + 变更列表。
 
+## 2026-12-19
+
+- 移除 `luci-app-openclash`：OpenClash 代理下线
+- 添加 `luci-app-passwall2`：PassWall2 透明代理（外部源 `Openwrt-Passwall/openwrt-passwall2` + 依赖源 `openwrt-passwall-packages`，均由 `packages.extra.conf` 版本化拉取）
+- `luci-app-zte-iptv` 保持不变
+
 ## 2026-12-17
 
 - 移除 `luci-app-passwall2`：PassWall2 及其外部依赖源（openwrt-passwall2、openwrt-passwall-packages）整体下线

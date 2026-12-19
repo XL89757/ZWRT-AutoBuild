@@ -1,10 +1,10 @@
 name: Build ZWRT Firmware
 
-# 每 24 小时（北京时间每天 02:07）自动编译；GitHub schedule 按 UTC，故写 18:07（前一天）
+# 每 12 小时（北京时间每天 02:07 与 14:07）自动编译；GitHub schedule 按 UTC，故写 18:07 与 06:07
 # 分钟用 7 而非 0：避开整点拥堵，降低被丢弃概率
 on:
   schedule:
-    - cron: '7 18 * * *'
+    - cron: '7 6,18 * * *'
   workflow_dispatch:
     inputs:
       upstream_ref:
@@ -127,7 +127,7 @@ jobs:
             python3-pyelftools qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo uglifyjs \
             upx-ucl unzip vim wget xmlto xxd zlib1g-dev zstd
 
-      - name: 拉取外部插件包（MaoFan 主题）
+      - name: 拉取外部插件包（PassWall2 / 依赖 / MaoFan 主题）
         run: |
           set -euo pipefail
           cd zwrt
@@ -180,9 +180,9 @@ jobs:
             echo 'CONFIG_TARGET_ROOTFS_INITRAMFS=y'
             echo 'CONFIG_TARGET_IMAGES_GZIP=y'
             echo 'CONFIG_LUCI_LANG_zh_Hans=y'
-            # OpenClash 依赖 ruby；aarch64 默认开启 RUBY_ENABLE_YJIT，会通过
-            # PKG_BUILD_DEPENDS 拉入 rust/host（其 bootstrap 需从 CI 下载 LLVM，404 失败）。
-            # 关闭 YJIT 后 ruby 以 --disable-yjit 构建，不再依赖 rust，OpenClash 不受影响。
+            # 防御性关闭 ruby YJIT：aarch64 默认开启后会通过 PKG_BUILD_DEPENDS
+            # 拉入 rust/host（其 bootstrap 需从 CI 下载 LLVM，404 失败）。
+            # 关闭后 ruby 以 --disable-yjit 构建，不再依赖 rust；对当前插件清单无副作用。
             echo '# CONFIG_RUBY_ENABLE_YJIT is not set'
           } > .config
 
@@ -224,7 +224,7 @@ jobs:
           # 依赖不满足的包会被自动设为 not set。据此逐个校验最可靠。
           make defconfig
 
-          # 兜底：ruby 的 YJIT 若被重新打开会拉入 rust/host，这里提前拦住
+          # 兜底：ruby 的 YJIT 若被重新打开会拉入 rust/host（LLVM 下载失败），这里提前拦住
           if grep -q '^CONFIG_RUBY_ENABLE_YJIT=y$' .config; then
             echo "::error::CONFIG_RUBY_ENABLE_YJIT 未关闭，将触发 rust/host 构建（LLVM 下载会失败）"
             exit 1
