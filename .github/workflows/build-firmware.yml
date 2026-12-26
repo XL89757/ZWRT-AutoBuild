@@ -1,9 +1,11 @@
 name: Build ZWRT Firmware
 
-# 每天 2 次（北京时间 00:01 与 12:01）自动编译；GitHub schedule 按 UTC，故写 16:01 与 04:01
+# 每天 2 次（北京时间 00:23 与 12:26）自动编译；GitHub schedule 按 UTC，故写前一日 16:23 与当日 04:26
+# 刻意避开整点/0 分，降低 GitHub Actions 定时调度延迟或被丢弃的概率
 on:
   schedule:
-    - cron: '1 4,16 * * *'
+    - cron: '23 16 * * *'
+    - cron: '26 4 * * *'
   workflow_dispatch:
     inputs:
       upstream_ref:
